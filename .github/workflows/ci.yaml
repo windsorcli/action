@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
     branches:
       - main
   schedule:
@@ -9,7 +10,7 @@ on:
 
 jobs:
   test:
-    if: github.event_name != 'schedule' || github.ref == 'refs/heads/main'
+    if: (github.event_name != 'schedule' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     env:
       WINDSOR_CONTEXT: test
     strategy:
@@ -253,7 +254,7 @@ jobs:
             }
 
   test-install-only:
-    if: github.event_name != 'schedule' || github.ref == 'refs/heads/main'
+    if: (github.event_name != 'schedule' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
@@ -325,7 +326,7 @@ jobs:
     # stub `windsor` binary instead of the real CLI: these actions only build an argument
     # list and hand it to `windsor`, so a stub that records its invocation is enough to
     # verify the argument construction and validation logic without cloud/cluster infra.
-    if: github.event_name != 'schedule' || github.ref == 'refs/heads/main'
+    if: (github.event_name != 'schedule' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
