@@ -646,7 +646,7 @@ jobs:
           grep -qxF "show artifacts -o flux-mirror --charts-to charts.test:5000/windsor" "$WINDSOR_STUB_LOG" || {
             echo "::error::expected windsor show artifacts invocation not found"; cat "$WINDSOR_STUB_LOG"; exit 1;
           }
-          grep -qxF "plugin install mirror@0.16.0" "$FLUX_STUB_LOG" || {
+          grep -qxF "plugin install mirror@0.17.0" "$FLUX_STUB_LOG" || {
             echo "::error::expected flux plugin install invocation not found"; cat "$FLUX_STUB_LOG"; exit 1;
           }
           grep -qxF "mirror sync --no-progress -" "$FLUX_STUB_LOG" || {
