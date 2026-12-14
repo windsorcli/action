@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
     branches:
       - main
   schedule:
@@ -9,14 +10,14 @@ on:
 
 jobs:
   test:
-    if: github.event_name != 'schedule' || github.ref == 'refs/heads/main'
+    if: (github.event_name != 'schedule' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     env:
       WINDSOR_CONTEXT: test
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         ref:
-          - v0.10.0 # renovate: datasource=github-releases depName=windsorcli/cli
+          - v0.10.1 # renovate: datasource=github-releases depName=windsorcli/cli
           - nightly
           - main
     runs-on: ${{ matrix.os }}
@@ -27,7 +28,7 @@ jobs:
 
       - name: Setup Go
         if: ${{ matrix.ref == 'main' }}
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: 1.27.1 # renovate: datasource=github-releases depName=golang/go
 
@@ -253,12 +254,12 @@ jobs:
             }
 
   test-install-only:
-    if: github.event_name != 'schedule' || github.ref == 'refs/heads/main'
+    if: (github.event_name != 'schedule' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         ref:
-          - v0.10.0 # renovate: datasource=github-releases depName=windsorcli/cli
+          - v0.10.1 # renovate: datasource=github-releases depName=windsorcli/cli
           - nightly
           - main
     runs-on: ${{ matrix.os }}
@@ -268,7 +269,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: 1.27.1 # renovate: datasource=github-releases depName=golang/go
 
@@ -325,7 +326,7 @@ jobs:
     # stub `windsor` binary instead of the real CLI: these actions only build an argument
     # list and hand it to `windsor`, so a stub that records its invocation is enough to
     # verify the argument construction and validation logic without cloud/cluster infra.
-    if: github.event_name != 'schedule' || github.ref == 'refs/heads/main'
+    if: (github.event_name != 'schedule' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
@@ -1047,7 +1048,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         uses: azure/use-kubelogin@0ce7c36141aa27d4934872cf00b0120804c98a29 # v1.3
         with:
-          kubelogin-version: v0.2.21 # renovate: datasource=github-releases depName=Azure/kubelogin package=Azure/kubelogin
+          kubelogin-version: v0.2.22 # renovate: datasource=github-releases depName=Azure/kubelogin package=Azure/kubelogin
 
       - name: Verify kubeconfig's cloud CLI calls use valid flags
         if: matrix.os == 'ubuntu-latest'
