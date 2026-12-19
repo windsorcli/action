@@ -8,6 +8,9 @@ on:
   schedule:
     - cron: '0 6 * * *'  # Run at 2AM ET / 6AM UTC
 
+permissions:
+  contents: read
+
 jobs:
   test:
     if: (github.event_name != 'schedule' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
@@ -707,7 +710,7 @@ jobs:
       - name: Install PyYAML (for extracting composite action scripts to test)
         if: matrix.os == 'ubuntu-latest'
         shell: bash
-        run: python3 -m pip install --quiet pyyaml
+        run: python3 -m pip install --quiet --require-hashes -r .github/requirements-pyyaml.txt
 
       - name: windsor plan (via plan-comment's first step)
         if: matrix.os == 'ubuntu-latest'
