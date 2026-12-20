@@ -1,5 +1,7 @@
 # Windsor CLI GitHub Action
 
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/windsorcli/action/badge)](https://scorecard.dev/viewer/?uri=github.com/windsorcli/action)
+
 This GitHub Action installs and configures the Windsor CLI for use in GitHub Actions workflows.
 
 ## Inputs
