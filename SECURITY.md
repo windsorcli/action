@@ -3,7 +3,7 @@
 Report a vulnerability in windsorcli/action in private. Do not open a
 public issue.
 
-1. Open the repo on GitHub.
+1. Open the [action repo](https://github.com/windsorcli/action) on GitHub.
 2. Select **Security**, then **Report a vulnerability**.
 3. Write what you found, the version you used, and the steps to
    reproduce it.
