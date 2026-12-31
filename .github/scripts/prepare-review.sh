@@ -32,7 +32,7 @@ BASE_SHA="$(git rev-parse FETCH_HEAD)"
 git fetch --quiet --no-tags origin "$HEAD_SHA"
 
 mkdir -p "$OUT/head"
-git diff --no-color --no-ext-diff --no-textconv --stat --patch \
+git --attr-source="$BASE_SHA" diff --no-color --no-ext-diff --no-textconv --stat --patch \
   "$BASE_SHA...$HEAD_SHA" > "$OUT/diff.patch"
 
 INDEX="$(mktemp -d)/index"
