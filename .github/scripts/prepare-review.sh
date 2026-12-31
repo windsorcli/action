@@ -38,6 +38,6 @@ git --attr-source="$BASE_SHA" diff --no-color --no-ext-diff --no-textconv --stat
 INDEX="$(mktemp -d)/index"
 GIT_INDEX_FILE="$INDEX" git read-tree "$HEAD_SHA"
 GIT_INDEX_FILE="$INDEX" GIT_LFS_SKIP_SMUDGE=1 \
-  git -c core.symlinks=false checkout-index --all --prefix="$OUT/head/"
+  git --attr-source="$BASE_SHA" -c core.symlinks=false checkout-index --all --prefix="$OUT/head/"
 
 echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
