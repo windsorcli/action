@@ -41,6 +41,7 @@ runs:
         INPUT_TERRAFORM_COMPONENT: ${{ inputs.terraform-component }}
         INPUT_KUSTOMIZE_NAME: ${{ inputs.kustomize-name }}
       run: |
+        echo "Applying in ${{ inputs.workdir }}"
         set -eo pipefail
         source "${{ github.action_path }}/../scripts/lib.sh"
 
