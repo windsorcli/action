@@ -14,4 +14,6 @@ Report as important:
 
 Report as a nit: a README input table or example that no longer matches the `action.yaml` of that action.
 
+The shared workflow that `claude-code-review.yaml` calls sets the job conditions, permissions, concurrency, and credential scan. Do not report one as missing from the caller.
+
 Do not report the style of YAML, shell, or JavaScript.
