@@ -166,7 +166,7 @@ runs:
                 // Nightly builds report their own snapshot version string, not
                 // the literal ref, so only version tags check for an exact match.
                 if (isVersionTag) {
-                  const installedVersionOutput = execSync(`${path.join(installFolder, windsorExecutable)} version`).toString().trim();
+                  const installedVersionOutput = execSync(`"${path.join(installFolder, windsorExecutable)}" version`).toString().trim();
                   const installedVersionMatch = installedVersionOutput.match(/^Version:\s*(\S+)/);
                   const installedVersion = installedVersionMatch ? installedVersionMatch[1] : '';
 

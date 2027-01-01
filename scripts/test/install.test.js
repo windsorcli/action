@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Runs the "Install Windsor CLI" step of action.yaml with stub curl, git, and go on PATH,
-// and fails unless a downloaded CLI with the wrong version is replaced by a source build.
+// and fails unless a good download is kept and a bad one is replaced by a source build.
 // Run from the repo root on Linux or macOS, with the step extracted first:
 //
 //   python3 scripts/test/extract-step.py action.yaml 2 --wrap-js > install-step.js
@@ -26,7 +26,7 @@ function writeScript(file, body) {
 function runInstall(releaseBody) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'install-'));
   const bin = path.join(root, 'bin');
-  const toolCache = path.join(root, 'tool-cache');
+  const toolCache = path.join(root, 'tool cache');
   const archive = path.join(root, 'release.tar.gz');
 
   if (releaseBody === null) {
@@ -74,6 +74,7 @@ function runInstall(releaseBody) {
 }
 
 const cases = [
+  { name: 'right version', body: `echo "Version: ${REF.slice(1)}"`, log: 'Successfully installed Windsor CLI version' },
   { name: 'wrong version', body: 'echo "Version: 0.0.1"', log: `Version mismatch: expected ${REF}, got 0.0.1` },
   { name: 'version command fails', body: 'exit 1', log: 'The downloaded CLI failed the version check' },
   { name: 'download fails', body: null, log: 'Release download failed' },
@@ -84,6 +85,9 @@ for (const { name, body, log } of cases) {
   assert.strictEqual(status, 0, `${name}: the step failed\n${output}`);
   assert(output.includes(log), `${name}: the log lacks "${log}"\n${output}`);
   assert.strictEqual(installed, `Version: ${REF.slice(1)}`, `${name}: the installed CLI is not the source build\n${output}`);
+  if (name === 'right version') {
+    assert(!output.includes('building from source'), `${name}: the download was not kept\n${output}`);
+  }
   if (body !== null) {
     assert(!output.includes('Release download failed'), `${name}: reported as a failed download\n${output}`);
   }
