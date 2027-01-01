@@ -20,7 +20,7 @@ const SECRETS = {
   MASK_HELPER: 'fake-helper-82ab',
   MASK_COMPOSITE: 'user:fake-token-4f1c@host',
   MASK_QUOTED: "it's a 'fake' 100%0A value",
-  MASK_MULTILINE: 'fake-first=9d3e\nfake second line\nEOF\nfake-last-77c0',
+  MASK_MULTILINE: 'fake-first=9d3e\n{\n  fake second line\n}\nEOF\nfake-last-77c0',
 };
 const PUBLIC = { MASK_PUBLIC: 'public value' };
 
@@ -54,62 +54,87 @@ function parseEnvFile(file) {
   return vars;
 }
 
-async function main() {
-  const ref = process.argv[2];
-  assert(ref, 'usage: node scripts/test/mask-secrets.test.js <cli-ref>');
-
-  const inputs = { ref, context: 'test', workdir: 'test/secrets', 'inject-secrets': 'true' };
-  const script = extractScript('action.yaml', STEP_NAME).replace(
-    /\$\{\{\s*inputs\.([\w-]+)\s*\}\}/g,
-    (_, name) => inputs[name] ?? '',
-  );
-
+// Runs the step once and returns the masks, the masks at the first write to GITHUB_ENV,
+// and the exported variables. Collects workflow commands instead of printing them, so that
+// this check does not register masks with the runner that executes it.
+async function runStep(script, { injectSecrets, childProcess = require('child_process'), env = {} }) {
+  const saved = { ...process.env };
+  const cwd = process.cwd();
   const envFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mask-secrets-')), 'env');
   fs.writeFileSync(envFile, '');
-  process.env.GITHUB_ENV = envFile;
+  Object.assign(process.env, env, {
+    GITHUB_ENV: envFile,
+    INPUT_REF: process.argv[2],
+    INPUT_CONTEXT: 'test',
+    INPUT_WORKDIR: 'test/secrets',
+    INPUT_INJECT_SECRETS: String(injectSecrets),
+  });
 
   const masks = new Set();
   let masksAtFirstWrite = null;
-
-  // Collects workflow commands instead of printing them, so that this check does not
-  // register masks with the runner that executes it.
+  const core = { setSecret: (value) => masks.add(value), warning: (message) => console.log(message) };
   const log = console.log;
   console.log = (...args) => {
     const command = String(args[0]).match(/^::add-mask::([\s\S]*)$/);
-    if (command) {
-      masks.add(command[1].replace(/%0D/g, '\r').replace(/%0A/g, '\n').replace(/%25/g, '%'));
-    } else {
-      log(...args);
-    }
+    if (command) masks.add(command[1]);
+    else log(...args);
   };
-  const core = { setSecret: (value) => masks.add(value) };
-
   const append = fs.appendFileSync;
   fs.appendFileSync = (file, ...args) => {
     if (file === envFile && !masksAtFirstWrite) masksAtFirstWrite = new Set(masks);
     return append(file, ...args);
   };
 
-  const AsyncFunction = (async () => {}).constructor;
-  await new AsyncFunction('require', 'core', script)(require, core);
-  console.log = log;
+  try {
+    const AsyncFunction = (async () => {}).constructor;
+    const stepRequire = (name) => (name === 'child_process' ? childProcess : require(name));
+    await new AsyncFunction('require', 'core', script)(stepRequire, core);
+  } finally {
+    console.log = log;
+    fs.appendFileSync = append;
+    process.chdir(cwd);
+    Object.keys(process.env).forEach((name) => name in saved || delete process.env[name]);
+    Object.assign(process.env, saved);
+  }
+  return { masks, masksAtFirstWrite, injected: parseEnvFile(envFile) };
+}
 
-  const injected = parseEnvFile(envFile);
+const maskedLines = (value) => value.split('\n').map((line) => line.trim()).filter((line) => /\w/.test(line));
+const isMasked = (masks, value) => maskedLines(value).every((line) => masks.has(line));
+
+async function main() {
+  assert(process.argv[2], 'usage: node scripts/test/mask-secrets.test.js <cli-ref>');
+  const script = extractScript('action.yaml', STEP_NAME);
   const failures = [];
   const check = (ok, message) => ok || failures.push(message);
 
+  const decrypted = await runStep(script, { injectSecrets: true });
   for (const [name, value] of Object.entries({ ...SECRETS, ...PUBLIC })) {
-    check(injected[name] === value, `${name} is not injected with its exact value`);
+    check(decrypted.injected[name] === value, `${name} is not injected with its exact value`);
   }
   for (const [name, value] of Object.entries(SECRETS)) {
-    const parts = [value, ...value.split('\n')];
-    check(parts.every((part) => masks.has(part)), `${name} is not masked`);
-    check(parts.every((part) => masksAtFirstWrite?.has(part)), `${name} is not masked before the write to GITHUB_ENV`);
+    check(isMasked(decrypted.masks, value), `${name} is not masked`);
+    check(isMasked(decrypted.masksAtFirstWrite, value), `${name} is not masked before the write to GITHUB_ENV`);
   }
-  for (const [name, value] of Object.entries(PUBLIC)) {
-    check(!masks.has(value), `${name} is masked, but it is not a secret`);
+  for (const text of [...Object.values(PUBLIC), '', '{', '}']) {
+    check(!decrypted.masks.has(text), `"${text}" is masked, but it is not a secret`);
   }
-  check(!masks.has(''), 'an empty value is masked');
+
+  const childProcess = {
+    ...require('child_process'),
+    execSync: (command, options) => {
+      if (/ env$/.test(command)) throw new Error('stub: windsor env failed');
+      return require('child_process').execSync(command, options);
+    },
+  };
+  const noComparison = await runStep(script, { injectSecrets: true, childProcess });
+  for (const [name, value] of Object.entries(SECRETS)) {
+    check(isMasked(noComparison.masks, value), `${name} is not masked when windsor env fails without --decrypt`);
+  }
+
+  const existing = 'fake-existing-51d0';
+  const undecrypted = await runStep(script, { injectSecrets: false, env: { MASK_LEGACY: existing } });
+  check(undecrypted.masks.has(existing), 'an existing value of MASK_LEGACY is not masked without inject-secrets');
 
   if (failures.length > 0) {
     failures.forEach((message) => console.error(`::error::${message}`));
