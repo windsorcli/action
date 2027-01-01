@@ -1,17 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended",
-    "helpers:pinGitHubActionDigests",
-    ":dependencyDashboard",
-    "config:recommended"
+    "github>windsorcli/.github//renovate/default#v2.2.0"
   ],
-  "repositories": [
-    "windsorcli/cli",
-    "windsorcli/action",
-    "windsorcli/blueprint"
-  ],
-  "branchPrefix": "renovate/",
   "packageRules": [
     {
       "description": "Keep Terraform on the 1.12 line for OpenTofu compatibility; allow 1.12.x patches, block 1.13+",
@@ -21,39 +12,19 @@
       "allowedVersions": "<1.13"
     },
     {
+      "description": "Merge minor, patch, and digest updates when CI passes. The preset has the windsorcli and major rules.",
       "matchUpdateTypes": [
         "minor",
-        "patch"
+        "patch",
+        "digest",
+        "pinDigest"
       ],
-      "automerge": true
-    },
-    {
-      "description": "Pin GitHub Actions to specific commit SHAs",
-      "matchManagers": [
-        "github-actions"
-      ],
-      "pinDigests": true,
-      "enabled": true,
-      "automerge": true,
-      "automergeType": "pr",
-      "automergeStrategy": "squash",
       "matchPackageNames": [
-        "/.*/"
-      ]
-    },
-    {
-      "matchUpdateTypes": [
-        "major",
-        "minor",
-        "patch"
+        "!windsorcli/**"
       ],
-      "enabled": true,
       "automerge": true,
       "automergeType": "pr",
-      "automergeStrategy": "squash",
-      "labels": [
-        "dependencies"
-      ]
+      "automergeStrategy": "squash"
     },
     {
       "description": "Review Flux Mirror bumps by hand, since CI tests the mirror sub-action only against a stub flux",
@@ -76,8 +47,5 @@
       "datasourceTemplate": "{{datasource}}",
       "packageNameTemplate": "{{depName}}"
     }
-  ],
-  "labels": [
-    "dependencies"
   ]
 }
