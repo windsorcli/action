@@ -144,6 +144,7 @@ runs:
               const localFileName = `windsor_${numericVersion}_${osType}_${arch}.${isWindows ? 'zip' : 'tar.gz'}`;
               const downloadUrl = `https://github.com/windsorcli/cli/releases/download/${ref}/${localFileName}`;
 
+              let extracted = false;
               try {
                 const curlCommand = `curl -L -o ${localFileName} ${downloadUrl}`;
                 const mkdirCommand = isWindows ? `if not exist "${installFolder}" mkdir "${installFolder}"` : `mkdir -p "${installFolder}"`;
@@ -160,6 +161,7 @@ runs:
                 execCommand(extractCommand);
                 execCommand(chmodCommand);
                 execCommand(rmCommand);
+                extracted = true;
 
                 // Nightly builds report their own snapshot version string, not
                 // the literal ref, so only version tags check for an exact match.
@@ -176,8 +178,15 @@ runs:
                   console.log(`Successfully installed Windsor CLI from release ${ref}`);
                 }
               } catch (error) {
-                console.log('Release download failed, falling back to building from source');
-                // Fall through to build from source
+                const reason = extracted
+                  ? `The downloaded CLI failed the version check: ${error.message}`
+                  : 'Release download failed';
+                console.log(`${reason}, falling back to building from source`);
+                // The source build runs only when no binary exists, and a later job reuses
+                // one that does for a version tag with no check.
+                if (isVersionTag) {
+                  fs.rmSync(installFolder, { recursive: true, force: true });
+                }
               }
             }
 
