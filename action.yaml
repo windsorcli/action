@@ -229,46 +229,65 @@ runs:
     - name: Set Windsor CLI environment variables
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
       if: ${{ inputs.install-only != 'true' }}
+      env:
+        INPUT_REF: ${{ inputs.ref }}
+        INPUT_CONTEXT: ${{ inputs.context }}
+        INPUT_WORKDIR: ${{ inputs.workdir }}
+        INPUT_INJECT_SECRETS: ${{ inputs.inject-secrets }}
       with:
         script: |
           const { execSync } = require('child_process');
+          const { randomUUID } = require('crypto');
           const fs = require('fs');
           const path = require('path');
           const os = require('os');
 
           const isWindows = os.platform() === 'win32';
-          const installFolder = path.join(process.env.RUNNER_TOOL_CACHE, 'windsor', '${{ inputs.ref }}');
+          const installFolder = path.join(process.env.RUNNER_TOOL_CACHE, 'windsor', process.env.INPUT_REF);
           const windsorExecutable = isWindows ? 'windsor.exe' : 'windsor';
           const githubEnv = process.env.GITHUB_ENV;
-          const input_context = '${{ inputs.context }}';
-          const workdir = '${{ inputs.workdir }}';
+          const input_context = process.env.INPUT_CONTEXT;
+          const workdir = process.env.INPUT_WORKDIR;
+          const injectSecrets = process.env.INPUT_INJECT_SECRETS === 'true';
 
-          // Function to detect secrets in environment variables
-          const detectSecrets = (managedVars, yamlContent) => {
-            const secrets = new Set();
-            if (!managedVars) return secrets;
-
-            const vars = managedVars.split(',').map(v => v.trim());
-            const lines = yamlContent.split('\n');
-
-            vars.forEach(varName => {
-              // Look for the variable in the YAML content
-              const varPattern = new RegExp(`\\s*${varName}\\s*:\\s*\\$\\{\\{`);
-              if (lines.some(line => varPattern.test(line))) {
-                secrets.add(varName);
-              }
-            });
-
-            return secrets;
+          // Runs `windsor env` and returns its KEY=value output as a Map. A quoted value can span
+          // lines, and the CLI writes each single quote inside it as '"'"'.
+          const readEnv = (flags) => {
+            const output = execSync(`${windsorExecutable} env${flags}`, { encoding: 'utf-8', stdio: 'pipe' });
+            if (!output) {
+              throw new Error('windsor env returned no output');
+            }
+            const pattern = /^([A-Za-z_][A-Za-z0-9_]*)=(?:'([^']*(?:'"'"'[^']*)*)'$|(.*))/gm;
+            const vars = new Map();
+            for (const [, key, quoted, plain] of output.matchAll(pattern)) {
+              vars.set(
+                key,
+                quoted === undefined ? plain.trim().replace(/^'(.*)'$/, '$1') : quoted.replaceAll(`'"'"'`, "'")
+              );
+            }
+            return vars;
           };
 
-          // Function to mask secrets in GitHub Actions
-          const maskSecrets = (secrets) => {
-            secrets.forEach(secret => {
-              if (process.env[secret]) {
-                console.log(`::add-mask::${process.env[secret]}`);
-              }
-            });
+          // Returns the names of the variables that can hold a decrypted secret. Without --decrypt,
+          // the CLI prints a placeholder for each secret, so the value of such a variable differs.
+          // A value that the CLI generates on each run, such as WINDSOR_SESSION_TOKEN, also differs.
+          // The WINDSOR_MANAGED_ variables list only names, in an order that changes on each run.
+          const findDecrypted = (decrypted, undecrypted) =>
+            [...decrypted.keys()].filter(
+              (key) => !key.startsWith('WINDSOR_MANAGED_') && decrypted.get(key) !== undecrypted.get(key)
+            );
+
+          // Returns true when the CLI printed a placeholder or an error marker in place of a secret.
+          const isUnresolved = (value) => value.includes('********') || value.startsWith('<ERROR');
+
+          // Masks a value line by line, because the runner matches masks against single log lines.
+          // In a multi-line value, a line with no letter or digit, such as `{`, is not masked,
+          // because that would hide the same text in the rest of the log.
+          const maskValue = (value) => {
+            const lines = value.trim().split(/\r?\n/).map((line) => line.trim());
+            lines
+              .filter((line) => (lines.length === 1 ? line : /[\p{L}\p{N}]/u.test(line)))
+              .forEach((line) => core.setSecret(line));
           };
 
           console.log('Environment setup:');
@@ -276,7 +295,7 @@ runs:
           console.log('- Context:', input_context);
           console.log('- Workdir:', workdir);
           console.log('- Current directory:', process.cwd());
-          console.log('- Secret injection:', '${{ inputs.inject-secrets }}' === 'true' ? 'enabled' : 'disabled');
+          console.log('- Secret injection:', injectSecrets ? 'enabled' : 'disabled');
 
           if (!process.env.PATH.includes(installFolder)) {
             console.error('Install folder not in PATH');
@@ -322,78 +341,40 @@ runs:
           // Run windsor env to get environment variables
           try {
             console.log('Retrieving environment variables');
-            const envOutput = execSync(`${windsorExecutable} env${'${{ inputs.inject-secrets }}' === 'true' ? ' --decrypt' : ''}`, { 
-              encoding: 'utf-8',
-              stdio: 'pipe'
-            });
-
-            if (!envOutput) {
-              throw new Error('windsor env returned no output');
-            }
-
-            // Parse environment variables from windsor env output (KEY=VALUE format)
-            const lines = envOutput.split('\n');
-            const envVars = new Map();
-            let managedEnvVars = '';
-
-            for (let i = 0; i < lines.length; i++) {
-              const line = lines[i].trim();
-              
-              // Skip empty lines
-              if (!line) {
-                continue;
-              }
-
-              // Handle KEY=VALUE format
-              const eqIdx = line.indexOf('=');
-              if (eqIdx !== -1) {
-                const key = line.slice(0, eqIdx);
-                let value = line.slice(eqIdx + 1);
-                
-                // Strip outer single quotes if present (shell escaping from windsor env)
-                // Only strip if value starts and ends with single quotes
-                if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) {
-                  value = value.slice(1, -1);
-                }
-                
-                // Basic validation for environment variable names
-                if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
-                  envVars.set(key, value);
-                }
-              }
-            }
-
+            const envVars = readEnv(injectSecrets ? ' --decrypt' : '');
             console.log(`Found ${envVars.size} environment variables to inject`);
 
-            // Extract managed env vars
-            if (envVars.has('WINDSOR_MANAGED_ENV')) {
-              managedEnvVars = envVars.get('WINDSOR_MANAGED_ENV');
-            }
-
-            // Process each environment variable
-            envVars.forEach((value, key) => {
-              fs.appendFileSync(githubEnv, `${key}<<EOF\n${value}\nEOF\n`);
-            });
-
-            // Check for secrets in windsor.yaml
-            const windsorYamlPath = path.join(process.cwd(), 'windsor.yaml');
-            if (fs.existsSync(windsorYamlPath) && managedEnvVars) {
+            let undecrypted = envVars;
+            if (injectSecrets) {
               try {
-                console.log('Scanning windsor.yaml for secrets');
-                const content = fs.readFileSync(windsorYamlPath, 'utf8');
-                const secrets = detectSecrets(managedEnvVars, content);
-                if (secrets.size > 0) {
-                  console.log(`Detected ${secrets.size} secrets in context ${input_context}:`);
-                  secrets.forEach(secret => console.log(`- ${secret}`));
-                  maskSecrets(secrets);
-                  console.log('Secrets have been masked in logs');
-                } else {
-                  console.log('No secrets detected in windsor.yaml');
-                }
+                undecrypted = readEnv('');
               } catch (error) {
-                console.error('Error detecting secrets:', error.message);
+                core.warning('Windsor could not print the environment without --decrypt. The action masks every value.');
+                undecrypted = new Map();
               }
             }
+
+            // Mask before the write to GITHUB_ENV, so that no later step can print a value unmasked.
+            const secrets = findDecrypted(envVars, undecrypted);
+            secrets.forEach((name) => maskValue(envVars.get(name)));
+            if (secrets.length > 0) {
+              console.log(`Masked ${secrets.length} values: ${secrets.join(', ')}`);
+            }
+
+            // An earlier step can have set the real value of a secret in this job.
+            undecrypted.forEach((value, name) => {
+              const existing = process.env[name];
+              if (existing && isUnresolved(value) && !isUnresolved(existing)) {
+                maskValue(existing);
+              }
+            });
+
+            // A random delimiter cannot match a line of a multi-line value.
+            envVars.forEach((value, key) => {
+              const delimiter = `EOF_${randomUUID()}`;
+              fs.appendFileSync(githubEnv, `${key}<<${delimiter}\n${value}\n${delimiter}\n`);
+            });
+
             console.log('Environment variables injected successfully');
           } catch (error) {
             console.error('Error running windsor env:', error.message);
