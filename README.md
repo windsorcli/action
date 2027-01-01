@@ -385,8 +385,8 @@ This input does not change which login mode `kubelogin` uses. The kubeconfig's o
 
 The action automatically detects and masks secrets in your workflow:
 
-1. Detects environment variables in your windsor.yaml that use the `${{ }}` syntax
-2. Uses GitHub Actions' built-in secret masking to prevent secrets from appearing in logs
+1. With `inject-secrets: true`, finds each environment variable whose value the CLI decrypted, by comparing the output of `windsor env` with and without `--decrypt`
+2. Masks the value, and each line of a multi-line value, before it exports the variable to later steps
 3. Only logs variable names, never their values
 4. Maintains a minimal logging footprint to reduce potential information exposure
 5. Reduces the threat surface by only using [actions/github-script](https://github.com/actions/github-script) with a pinned SHA

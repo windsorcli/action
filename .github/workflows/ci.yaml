@@ -230,31 +230,30 @@ jobs:
               process.exit(1);
             }
 
-      - name: Test secret masking
+      # The stub prints the fake values in test/secrets, so the real CLI resolves them
+      # without a key or a secrets provider.
+      - name: Add the stub sops to PATH
+        shell: bash
+        run: echo "$GITHUB_WORKSPACE/scripts/test/fake-sops" >> "$GITHUB_PATH"
+
+      - name: Assert decrypted values are masked
+        shell: bash
+        run: node scripts/test/mask-secrets.test.js "${{ matrix.ref }}"
+
+      - name: Inject secrets
         uses: ./
         with:
           context: test
-          workdir: test
+          workdir: test/secrets
           ref: ${{ matrix.ref }}
           inject-secrets: true
 
-      - name: Verify secret masking
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
-        with:
-          script: |
-            const vars = [
-              'TEST_SENSITIVE',
-              'TEST_SENSITIVE_ALT',
-              'TEST_SENSITIVE_SPACED',
-              'TEST_SENSITIVE_NESTED',
-              'TEST_SENSITIVE_MULTI',
-              'TEST_SENSITIVE_EMPTY',
-              'TEST_SENSITIVE_INVALID',
-            ];
-            console.log('Printing secret environment variables for manual masking verification:');
-            for (const v of vars) {
-              console.log(`${v}='${process.env[v]}'`);
-            }
+      - name: Print injected secrets for manual masking verification
+        shell: bash
+        run: |
+          for name in MASK_PUBLIC MASK_LEGACY MASK_HELPER MASK_COMPOSITE MASK_QUOTED MASK_MULTILINE; do
+            echo "$name='${!name}'"
+          done
 
   test-install-only:
     if: (github.event_name != 'schedule' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
