@@ -39,7 +39,7 @@ This GitHub Action installs and configures the Windsor CLI for use in GitHub Act
 ```yaml
 steps:
   - name: Install Windsor CLI
-    uses: windsorcli/action@5e79c64a5ea38ffa5ad79357b79cc597d10dd50c # v0.7.2
+    uses: windsorcli/action@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
     with:
       ref: v1.0.0
       context: local
@@ -67,7 +67,7 @@ Wraps `windsor up`.
 | `set` | Config overrides, one `key=value` per line, repeated as `--set` |
 
 ```yaml
-- uses: windsorcli/action/up@5e79c64a5ea38ffa5ad79357b79cc597d10dd50c # v0.7.2
+- uses: windsorcli/action/up@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
   with:
     wait: true
     set: |
@@ -86,7 +86,7 @@ Wraps `windsor apply`. `terraform-component` and `kustomize-name` each scope to 
 | `kustomize-name` | Scope to one kustomization |
 
 ```yaml
-- uses: windsorcli/action/apply@5e79c64a5ea38ffa5ad79357b79cc597d10dd50c # v0.7.2
+- uses: windsorcli/action/apply@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
   with:
     wait: true
     prune: true
@@ -104,7 +104,7 @@ Wraps `windsor destroy`. `confirm` is required: `windsor destroy` always asks fo
 | `continue` | Continue past per-component failures and report a summary (`--continue`, layer-wide only) |
 
 ```yaml
-- uses: windsorcli/action/destroy@5e79c64a5ea38ffa5ad79357b79cc597d10dd50c # v0.7.2
+- uses: windsorcli/action/destroy@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
   with:
     confirm: staging # the name of the current context
 ```
@@ -122,7 +122,7 @@ Wraps `windsor bootstrap`. `yes` is required for the same reason `destroy`'s `co
 | `set` | Config overrides, one `key=value` per line, repeated as `--set` |
 
 ```yaml
-- uses: windsorcli/action/bootstrap@5e79c64a5ea38ffa5ad79357b79cc597d10dd50c # v0.7.2
+- uses: windsorcli/action/bootstrap@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
   with:
     context: staging
     platform: aws
@@ -135,7 +135,7 @@ Wraps `windsor bootstrap`. `yes` is required for the same reason `destroy`'s `co
 Wraps `windsor check` — verifies required tools and cloud credentials. Takes only `workdir`.
 
 ```yaml
-- uses: windsorcli/action/check@5e79c64a5ea38ffa5ad79357b79cc597d10dd50c # v0.7.2
+- uses: windsorcli/action/check@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
 ```
 
 ### `windsorcli/action/cloud-auth`
@@ -167,7 +167,7 @@ Short-lived credentials expire. Call this action again later in a long job to re
 | `gcp-project-id` | Optional (`gcp` only) |
 
 ```yaml
-- uses: windsorcli/action/cloud-auth@5e79c64a5ea38ffa5ad79357b79cc597d10dd50c # v0.7.2
+- uses: windsorcli/action/cloud-auth@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
   with:
     aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
     aws-region: ${{ vars.AWS_REGION }}
@@ -205,12 +205,12 @@ Detection and validation work the same way as `cloud-auth`. `platform` skips the
 | `gcp-cluster-name`, `gcp-region`, `gcp-project-id` | Required for `gcp`; `gcp-region` also accepts a zone. |
 
 ```yaml
-- uses: windsorcli/action/cloud-auth@5e79c64a5ea38ffa5ad79357b79cc597d10dd50c # v0.7.2
+- uses: windsorcli/action/cloud-auth@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
   with:
     aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
     aws-region: ${{ vars.AWS_REGION }}
 
-- uses: windsorcli/action/kubeconfig@5e79c64a5ea38ffa5ad79357b79cc597d10dd50c # v0.7.2
+- uses: windsorcli/action/kubeconfig@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
   with:
     aws-cluster-name: ${{ vars.AWS_CLUSTER_NAME }}
     aws-region: ${{ vars.AWS_REGION }}
@@ -235,7 +235,7 @@ permissions:
   pull-requests: write
 
 steps:
-  - uses: windsorcli/action/plan-comment@5e79c64a5ea38ffa5ad79357b79cc597d10dd50c # v0.7.2
+  - uses: windsorcli/action/plan-comment@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
 ```
 
 ### `windsorcli/action/mirror`
@@ -254,7 +254,7 @@ Use `push-host` when the runner reaches the registry at an address other than it
 | `flux-version` | Flux CLI version to install when `flux` is not on PATH. Default: a pinned release. |
 
 ```yaml
-- uses: windsorcli/action/mirror@5e79c64a5ea38ffa5ad79357b79cc597d10dd50c # v0.7.2
+- uses: windsorcli/action/mirror@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
   with:
     charts-to: charts.test:5000/windsor
     push-host: ${{ steps.registry.outputs.ip }}:5000
@@ -277,11 +277,11 @@ Outputs `matrix` (the JSON object, `${{ fromJSON(...) }}` into `strategy.matrix`
 
 ```yaml
 # nightly: apply everything
-- uses: windsorcli/action/matrix@5e79c64a5ea38ffa5ad79357b79cc597d10dd50c # v0.7.2
+- uses: windsorcli/action/matrix@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
   id: matrix
 
 # PR: only plan what actually changed
-- uses: windsorcli/action/matrix@5e79c64a5ea38ffa5ad79357b79cc597d10dd50c # v0.7.2
+- uses: windsorcli/action/matrix@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
   id: matrix
   with:
     changed-since: ${{ github.event.pull_request.base.sha }}
@@ -358,7 +358,7 @@ windsor never sets `TF_PLUGIN_CACHE_DIR` itself — it passes through whatever t
     restore-keys: |
       ${{ runner.os }}-tf-providers-
 
-- uses: windsorcli/action@5e79c64a5ea38ffa5ad79357b79cc597d10dd50c # v0.7.2
+- uses: windsorcli/action@d9044c00c02a98e1bcaf9bc77b478f461837c745 # v0.8.0
   # ... your windsor apply / up / etc. steps
 ```
 
