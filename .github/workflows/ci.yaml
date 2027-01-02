@@ -257,6 +257,37 @@ jobs:
             echo "$name='${!name}'"
           done
 
+      # A quote in workdir, and the newline that a block scalar leaves on ref and workdir,
+      # must reach the scripts as data.
+      - name: Create a workdir with a quote in its name
+        shell: bash
+        run: mkdir "test/it's quoted"
+
+      - name: Install with a quoted workdir and trailing newlines
+        uses: ./
+        with:
+          ref: |
+            ${{ matrix.ref }}
+          workdir: |
+            test/it's quoted
+          context: ${{ env.WINDSOR_CONTEXT }}
+
+      # One string for sh and cmd: both run the part after `&` if a shell reads the context.
+      - name: Install with a command in the context
+        uses: ./
+        continue-on-error: true
+        with:
+          ref: ${{ matrix.ref }}
+          context: test&echo x>injected
+
+      - name: Assert the context did not run as a command
+        shell: bash
+        run: |
+          if [ -e injected ]; then
+            echo "::error::the context input ran as a shell command"
+            exit 1
+          fi
+
   test-install-only:
     if: (github.event_name != 'schedule' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     strategy:

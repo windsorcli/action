@@ -42,6 +42,8 @@ runs:
 
     - name: Validate Windsor CLI version requirement
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+      env:
+        INPUT_REF: ${{ inputs.ref }}
       with:
         script: |
           // Minimum required Windsor CLI version
@@ -49,7 +51,7 @@ runs:
           const MINIMUM_VERSION_STRING = `${MINIMUM_VERSION.major}.${MINIMUM_VERSION.minor}.${MINIMUM_VERSION.patch}`;
           
           const cleanInput = (input) => typeof input === 'string' ? input.replace(/\r?\n|\r/g, '') : input;
-          const ref = cleanInput('${{ inputs.ref }}');
+          const ref = cleanInput(process.env.INPUT_REF);
           const isVersionTag = /^v?\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/i.test(ref);
           
           // Only validate if ref is a semver version tag
@@ -85,6 +87,9 @@ runs:
 
     - name: Install Windsor CLI
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+      env:
+        INPUT_REF: ${{ inputs.ref }}
+        INPUT_WORKDIR: ${{ inputs.workdir }}
       with:
         script: |
           const { execSync } = require('child_process');
@@ -93,7 +98,7 @@ runs:
           const os = require('os');
           
           const cleanInput = (input) => typeof input === 'string' ? input.replace(/\r?\n|\r/g, '') : input;
-          const ref = cleanInput('${{ inputs.ref }}');
+          const ref = cleanInput(process.env.INPUT_REF);
           const isVersionTag = /^v?\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/i.test(ref);
           // windsorcli/cli publishes a real GitHub Release tagged `nightly`, rebuilt on
           // every push to main. Download it the same way as a version tag instead of
@@ -107,8 +112,7 @@ runs:
           const installFolder = path.join(process.env.RUNNER_TOOL_CACHE, 'windsor', ref);
           const windsorExecutable = isWindows ? 'windsor.exe' : 'windsor';
           const githubEnv = process.env.GITHUB_ENV;
-          const input_context = '${{ inputs.context }}';
-          let rawWorkdir = cleanInput('${{ inputs.workdir }}');
+          let rawWorkdir = cleanInput(process.env.INPUT_WORKDIR);
           
           // Simple workdir handling
           let workdir;
@@ -236,18 +240,19 @@ runs:
         INPUT_INJECT_SECRETS: ${{ inputs.inject-secrets }}
       with:
         script: |
-          const { execSync } = require('child_process');
+          const { execSync, execFileSync } = require('child_process');
           const { randomUUID } = require('crypto');
           const fs = require('fs');
           const path = require('path');
           const os = require('os');
 
+          const cleanInput = (input) => typeof input === 'string' ? input.replace(/\r?\n|\r/g, '') : input;
           const isWindows = os.platform() === 'win32';
-          const installFolder = path.join(process.env.RUNNER_TOOL_CACHE, 'windsor', process.env.INPUT_REF);
+          const installFolder = path.join(process.env.RUNNER_TOOL_CACHE, 'windsor', cleanInput(process.env.INPUT_REF));
           const windsorExecutable = isWindows ? 'windsor.exe' : 'windsor';
           const githubEnv = process.env.GITHUB_ENV;
-          const input_context = process.env.INPUT_CONTEXT;
-          const workdir = process.env.INPUT_WORKDIR;
+          const input_context = cleanInput(process.env.INPUT_CONTEXT);
+          const workdir = cleanInput(process.env.INPUT_WORKDIR);
           const injectSecrets = process.env.INPUT_INJECT_SECRETS === 'true';
 
           // Runs `windsor env` and returns its KEY=value output as a Map. A quoted value can span
@@ -305,8 +310,8 @@ runs:
           if (input_context) {
             try {
               console.log(`Initializing context: ${input_context}`);
-              const command = `${windsorExecutable} init ${input_context}`;
-              execSync(command, { stdio: 'inherit' });
+              // The arguments skip the shell, so the context cannot run a command.
+              execFileSync(windsorExecutable, ['init', input_context], { stdio: 'inherit' });
               
               const defaultContextDir = path.join(process.cwd(), 'contexts', input_context);
               if (!fs.existsSync(defaultContextDir)) {
