@@ -23,7 +23,7 @@ function writeScript(file, body) {
 
 // runInstall runs the step in a child process, because the step can call process.exit.
 // The release archive holds a windsor script with the given body. A null body makes curl fail.
-function runInstall(releaseBody, failingTool) {
+function runInstall(releaseBody, stubs = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'install-'));
   const bin = path.join(root, 'bin');
   const toolCache = path.join(root, 'tool cache');
@@ -37,8 +37,8 @@ function runInstall(releaseBody, failingTool) {
     assert.strictEqual(tar.status, 0, 'could not build the release archive');
     writeScript(path.join(bin, 'curl'), `cp "${archive}" "$3"`);
   }
-  if (failingTool) {
-    writeScript(path.join(bin, failingTool), 'exit 1');
+  for (const [tool, body] of Object.entries(stubs)) {
+    writeScript(path.join(bin, tool), body);
   }
   // git clone only has to leave the folder that the build runs in.
   writeScript(path.join(bin, 'git'), 'for dir; do :; done\nmkdir -p "$dir/cmd/windsor"\n: > "$dir/go.mod"');
@@ -79,21 +79,22 @@ function runInstall(releaseBody, failingTool) {
 // The release stubs print to stderr, as the real CLI does.
 const cases = [
   { name: 'right version', body: `echo "Version: ${REF.slice(1)}" >&2`, log: 'Successfully installed Windsor CLI version' },
-  { name: 'cleanup fails', body: `echo "Version: ${REF.slice(1)}" >&2`, failingTool: 'rm', log: 'Successfully installed Windsor CLI version' },
+  { name: 'cleanup fails', body: `echo "Version: ${REF.slice(1)}" >&2`, stubs: { rm: 'exit 1' }, log: 'Successfully installed Windsor CLI version' },
+  { name: 'extraction leaves no binary', body: 'exit 0', stubs: { tar: 'exit 0' }, log: 'Release download failed' },
   { name: 'wrong version', body: 'echo "Version: 0.0.1" >&2', log: `Version mismatch: expected ${REF}, got 0.0.1` },
   { name: 'version command fails', body: 'exit 1', log: 'The downloaded CLI failed the version check' },
   { name: 'download fails', body: null, log: 'Release download failed' },
 ];
 
-for (const { name, body, failingTool, log } of cases) {
-  const { status, output, installed } = runInstall(body, failingTool);
+for (const { name, body, stubs, log } of cases) {
+  const { status, output, installed } = runInstall(body, stubs);
   assert.strictEqual(status, 0, `${name}: the step failed\n${output}`);
   assert(output.includes(log), `${name}: the log lacks "${log}"\n${output}`);
   assert.strictEqual(installed, `Version: ${REF.slice(1)}`, `${name}: the installed CLI is not the source build\n${output}`);
   if (log.startsWith('Successfully')) {
     assert(!output.includes('building from source'), `${name}: the download was not kept\n${output}`);
   }
-  if (body !== null) {
+  if (log !== 'Release download failed') {
     assert(!output.includes('Release download failed'), `${name}: reported as a failed download\n${output}`);
   }
   console.log(`ok - ${name}`);

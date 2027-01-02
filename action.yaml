@@ -146,7 +146,7 @@ runs:
 
               let extracted = false;
               try {
-                const curlCommand = `curl -L -o ${localFileName} ${downloadUrl}`;
+                const curlCommand = `curl -fL -o ${localFileName} ${downloadUrl}`;
                 const mkdirCommand = isWindows ? `if not exist "${installFolder}" mkdir "${installFolder}"` : `mkdir -p "${installFolder}"`;
                 const extractCommand = isWindows
                   ? `powershell -Command "Expand-Archive -Path ${localFileName} -DestinationPath ${installFolder} -Force"`
@@ -159,6 +159,10 @@ runs:
                 execCommand(curlCommand);
                 execCommand(mkdirCommand);
                 execCommand(extractCommand);
+                // PowerShell exits 0 when Expand-Archive can't read the archive.
+                if (!fs.existsSync(path.join(installFolder, windsorExecutable))) {
+                  throw new Error('The archive held no Windsor CLI');
+                }
                 extracted = true;
                 // A failure here leaves a binary that can still work, and the version
                 // check rejects one that can't run.
