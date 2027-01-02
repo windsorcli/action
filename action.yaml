@@ -3,7 +3,7 @@ description: 'Installs and configures the Windsor CLI for use in GitHub Actions'
 
 inputs:
   ref:
-    description: 'Git reference to build Windsor CLI from source or version tag to download'
+    description: 'windsorcli/cli ref to install. A version tag or `nightly` downloads that release. A branch, another tag, or a full 40-character commit SHA is built from source, which needs Go on the runner.'
     required: false
     default: v0.10.3  # renovate: datasource=github-releases depName=windsorcli/cli
   context:
@@ -92,7 +92,7 @@ runs:
         INPUT_WORKDIR: ${{ inputs.workdir }}
       with:
         script: |
-          const { execSync } = require('child_process');
+          const { execSync, execFileSync } = require('child_process');
           const fs = require('fs');
           const path = require('path');
           const os = require('os');
@@ -224,8 +224,34 @@ runs:
                 const tmpDir = path.join(os.tmpdir(), `windsor-build-${Date.now()}`);
                 
                 fs.mkdirSync(tmpDir, { recursive: true });
-                execCommand(`git clone --depth 1 --branch ${ref} https://github.com/windsorcli/cli.git ${tmpDir}`);
+                // git fetches the default branch for an empty refspec.
+                if (!ref) {
+                  throw new Error('The ref input is empty');
+                }
+
+                // `git clone --branch` rejects a commit SHA, so fetch the ref and check out
+                // FETCH_HEAD. The arguments skip the shell, and `--` stops a ref from being
+                // read as an option.
+                const url = 'https://github.com/windsorcli/cli.git';
+                const git = (...args) => execFileSync('git', args, { stdio: 'inherit' });
+
+                // `git fetch` prefers a tag to a branch of the same name, so look up the
+                // branch first, as `git clone --branch` does.
+                let source = ref;
+                if (!/^[0-9a-f]{40}$/i.test(ref) && !ref.startsWith('refs/')) {
+                  const names = [`refs/heads/${ref}`, `refs/tags/${ref}`];
+                  const listed = execFileSync('git', ['ls-remote', '--', url, ...names], { encoding: 'utf-8' })
+                    .split('\n')
+                    .map((line) => line.split('\t')[1]);
+                  source = names.find((name) => listed.includes(name)) || ref;
+                }
+                // Go reads the version of a tag build from the local tag.
+                const refspec = source.startsWith('refs/tags/') ? `${source}:${source}` : source;
+
+                git('init', '--quiet', tmpDir);
                 process.chdir(tmpDir);
+                git('fetch', '--depth', '1', '--', url, refspec);
+                git('checkout', '--quiet', '--detach', 'FETCH_HEAD');
                 if (!fs.existsSync('go.mod')) {
                   execCommand('go mod init github.com/windsorcli/cli');
                 }

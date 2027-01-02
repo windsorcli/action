@@ -342,6 +342,54 @@ jobs:
               process.exit(1);
             }
 
+  test-sha-ref:
+    if: (github.event_name != 'schedule' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    env:
+      # Any commit of windsorcli/cli that is not the tip of a branch.
+      CLI_SHA: 2f761c8b6314a8062a80f6ea43fcbb9d494aa9f7
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: 1.27.1 # renovate: datasource=github-releases depName=golang/go
+          cache: false
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: v1.12.2 # renovate: datasource=github-releases depName=hashicorp/terraform
+          terraform_wrapper: false
+
+      - name: Install Windsor CLI from a commit SHA
+        uses: ./
+        with:
+          ref: ${{ env.CLI_SHA }}
+          workdir: test
+          context: test
+
+      # Go records the commit of the checkout in the binary.
+      - name: Assert the CLI was built from the SHA
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            const { execFileSync, execSync } = require('child_process');
+
+            const find = process.platform === 'win32' ? 'where windsor' : 'which windsor';
+            const binary = execSync(find, { encoding: 'utf-8' }).split(/\r?\n/)[0];
+            const buildInfo = execFileSync('go', ['version', '-m', binary], { encoding: 'utf-8' });
+            if (!buildInfo.includes(`vcs.revision=${process.env.CLI_SHA}`)) {
+              core.setFailed(`${binary} was not built from ${process.env.CLI_SHA}:\n${buildInfo}`);
+            }
+
   test-sub-actions:
     # Exercises the lifecycle sub-actions (up/apply/destroy/bootstrap/check) against a
     # stub `windsor` binary instead of the real CLI: these actions only build an argument
