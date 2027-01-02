@@ -34,7 +34,7 @@ jobs:
         if: ${{ matrix.ref == 'main' }}
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version: 1.27.1 # renovate: datasource=github-releases depName=golang/go
+          go-version: 1.27.1
           cache: false
 
       - name: Setup Terraform
@@ -307,7 +307,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version: 1.27.1 # renovate: datasource=github-releases depName=golang/go
+          go-version: 1.27.1
           cache: false
 
       - name: Install Windsor CLI (install-only)
@@ -680,11 +680,14 @@ jobs:
 
       - name: Assert mirror invocation and output
         shell: bash
+        env:
+          # The default of mirror-version. Renovate updates both in one PR.
+          DEFAULT_MIRROR_VERSION: v0.17.0 # renovate: datasource=github-releases depName=fluxcd/flux-mirror
         run: |
           grep -qxF "show artifacts -o flux-mirror --charts-to charts.test:5000/windsor" "$WINDSOR_STUB_LOG" || {
             echo "::error::expected windsor show artifacts invocation not found"; cat "$WINDSOR_STUB_LOG"; exit 1;
           }
-          grep -qxF "plugin install mirror@0.17.0" "$FLUX_STUB_LOG" || {
+          grep -qxF "plugin install mirror@${DEFAULT_MIRROR_VERSION#v}" "$FLUX_STUB_LOG" || {
             echo "::error::expected flux plugin install invocation not found"; cat "$FLUX_STUB_LOG"; exit 1;
           }
           grep -qxF "mirror sync --no-progress -" "$FLUX_STUB_LOG" || {
@@ -780,6 +783,13 @@ jobs:
         run: |
           python3 scripts/test/extract-step.py plan-comment/action.yaml 1 --wrap-js > "$RUNNER_TEMP/plan-comment-wrapped.js"
           node scripts/test/plan-comment.test.js "$RUNNER_TEMP/plan-comment-wrapped.js"
+
+      - name: Test the install step after a bad download
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          python3 scripts/test/extract-step.py action.yaml 2 --wrap-js > "$RUNNER_TEMP/install-step.js"
+          node scripts/test/install.test.js "$RUNNER_TEMP/install-step.js"
 
       - name: Test plan-comment's fail-gate step
         if: matrix.os == 'ubuntu-latest'
