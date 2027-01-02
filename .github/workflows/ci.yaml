@@ -272,22 +272,6 @@ jobs:
             test/it's quoted
           context: ${{ env.WINDSOR_CONTEXT }}
 
-      # One string for sh and cmd: both run the part after `&` if a shell reads the context.
-      - name: Install with a command in the context
-        uses: ./
-        continue-on-error: true
-        with:
-          ref: ${{ matrix.ref }}
-          context: test&echo x>injected
-
-      - name: Assert the context did not run as a command
-        shell: bash
-        run: |
-          if [ -e injected ]; then
-            echo "::error::the context input ran as a shell command"
-            exit 1
-          fi
-
   test-install-only:
     if: (github.event_name != 'schedule' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     strategy:
@@ -1235,5 +1219,45 @@ jobs:
           }
           if [ "${{ steps.matrix-call.outputs.count }}" != "1" ]; then
             echo "::error::expected count=1, got '${{ steps.matrix-call.outputs.count }}'"
+            exit 1
+          fi
+
+      # The action reuses a cached version tag, so a stub seeded in the tool cache stands in for
+      # the CLI. Windows needs a real windsor.exe there, so these steps skip it.
+      - name: Seed a stub CLI that records the arguments of init
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          dir="$RUNNER_TOOL_CACHE/windsor/v9.9.9"
+          mkdir -p "$dir"
+          cat > "$dir/windsor" <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            init)
+              printf '%s\n' "$@" > "$RUNNER_TEMP/init-args"
+              mkdir -p "contexts/$2"
+              ;;
+            get-context) sed -n 2p "$RUNNER_TEMP/init-args" ;;
+            env) echo 'STUB=1' ;;
+          esac
+          EOF
+          chmod +x "$dir/windsor"
+
+      - name: Install with a command in the context
+        if: runner.os != 'Windows'
+        uses: ./
+        with:
+          ref: v9.9.9
+          context: test&echo x>injected
+
+      - name: Assert init got the context as one argument
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          printf '%s\n' init 'test&echo x>injected' | diff - "$RUNNER_TEMP/init-args" || {
+            echo "::error::windsor init did not get the literal context"; exit 1;
+          }
+          if [ -e injected ]; then
+            echo "::error::the context input ran as a shell command"
             exit 1
           fi
