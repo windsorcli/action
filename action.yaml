@@ -144,8 +144,9 @@ runs:
               const localFileName = `windsor_${numericVersion}_${osType}_${arch}.${isWindows ? 'zip' : 'tar.gz'}`;
               const downloadUrl = `https://github.com/windsorcli/cli/releases/download/${ref}/${localFileName}`;
 
+              let extracted = false;
               try {
-                const curlCommand = `curl -L -o ${localFileName} ${downloadUrl}`;
+                const curlCommand = `curl -fL -o ${localFileName} ${downloadUrl}`;
                 const mkdirCommand = isWindows ? `if not exist "${installFolder}" mkdir "${installFolder}"` : `mkdir -p "${installFolder}"`;
                 const extractCommand = isWindows
                   ? `powershell -Command "Expand-Archive -Path ${localFileName} -DestinationPath ${installFolder} -Force"`
@@ -158,14 +159,27 @@ runs:
                 execCommand(curlCommand);
                 execCommand(mkdirCommand);
                 execCommand(extractCommand);
-                execCommand(chmodCommand);
-                execCommand(rmCommand);
+                // PowerShell exits 0 when Expand-Archive can't read the archive.
+                if (!fs.existsSync(path.join(installFolder, windsorExecutable))) {
+                  throw new Error('The archive held no Windsor CLI');
+                }
+                extracted = true;
+                // A failure here leaves a binary that can still work, and the version
+                // check rejects one that can't run.
+                for (const command of [chmodCommand, rmCommand]) {
+                  try {
+                    execCommand(command);
+                  } catch (error) {
+                    console.log('Continuing with the extracted binary');
+                  }
+                }
 
                 // Nightly builds report their own snapshot version string, not
                 // the literal ref, so only version tags check for an exact match.
                 if (isVersionTag) {
-                  const installedVersionOutput = execSync(`${path.join(installFolder, windsorExecutable)} version`).toString().trim();
-                  const installedVersionMatch = installedVersionOutput.match(/^Version:\s*(\S+)/);
+                  // The CLI prints its version to stderr.
+                  const installedVersionOutput = execSync(`"${path.join(installFolder, windsorExecutable)}" version 2>&1`).toString();
+                  const installedVersionMatch = installedVersionOutput.match(/^Version:\s*(\S+)/m);
                   const installedVersion = installedVersionMatch ? installedVersionMatch[1] : '';
 
                   if (!installedVersion || installedVersion !== ref.replace(/^v/, '')) {
@@ -176,8 +190,21 @@ runs:
                   console.log(`Successfully installed Windsor CLI from release ${ref}`);
                 }
               } catch (error) {
-                console.log('Release download failed, falling back to building from source');
-                // Fall through to build from source
+                const reason = extracted
+                  ? `The downloaded CLI failed the version check: ${error.message}`
+                  : 'Release download failed';
+                console.log(`${reason}, falling back to building from source`);
+                // The source build runs only when no binary exists, and a later job reuses
+                // one that does for a version tag with no check.
+                if (isVersionTag) {
+                  try {
+                    // Windows can hold an executable open for a moment after it ran.
+                    fs.rmSync(installFolder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+                  } catch (rmError) {
+                    console.error(`Could not remove ${installFolder}: ${rmError.message}. Delete it before the next run.`);
+                    process.exit(1);
+                  }
+                }
               }
             }
 
