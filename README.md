@@ -106,7 +106,7 @@ Wraps `windsor destroy`. `confirm` is required: `windsor destroy` always asks fo
 ```yaml
 - uses: windsorcli/action/destroy@5e79c64a5ea38ffa5ad79357b79cc597d10dd50c # v0.7.2
   with:
-    confirm: ${{ steps.setup.outputs.context }}
+    confirm: staging # the name of the current context
 ```
 
 ### `windsorcli/action/bootstrap`

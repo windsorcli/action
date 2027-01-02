@@ -159,9 +159,16 @@ runs:
                 execCommand(curlCommand);
                 execCommand(mkdirCommand);
                 execCommand(extractCommand);
-                execCommand(chmodCommand);
-                execCommand(rmCommand);
                 extracted = true;
+                // A failure here leaves a binary that can still work, and the version
+                // check rejects one that can't run.
+                for (const command of [chmodCommand, rmCommand]) {
+                  try {
+                    execCommand(command);
+                  } catch (error) {
+                    console.log('Continuing with the extracted binary');
+                  }
+                }
 
                 // Nightly builds report their own snapshot version string, not
                 // the literal ref, so only version tags check for an exact match.
@@ -185,7 +192,13 @@ runs:
                 // The source build runs only when no binary exists, and a later job reuses
                 // one that does for a version tag with no check.
                 if (isVersionTag) {
-                  fs.rmSync(installFolder, { recursive: true, force: true });
+                  try {
+                    // Windows can hold an executable open for a moment after it ran.
+                    fs.rmSync(installFolder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+                  } catch (rmError) {
+                    console.error(`Could not remove ${installFolder}: ${rmError.message}. Delete it before the next run.`);
+                    process.exit(1);
+                  }
                 }
               }
             }
