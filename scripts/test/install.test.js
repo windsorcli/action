@@ -48,22 +48,16 @@ function runInstall(releaseBody, stubs = {}) {
     `[ "$1" = build ] || exit 0\nprintf '#!/bin/sh\\necho "Version: ${REF.slice(1)}"\\n' > "$3"\nchmod +x "$3"`
   );
 
-  // The extracted script still holds the input expressions that the runner replaces.
-  const step = path.join(root, 'step.js');
-  const script = fs
-    .readFileSync(stepFile, 'utf8')
-    .replaceAll('${{ inputs.ref }}', REF)
-    .replaceAll('${{ inputs.context }}', 'local')
-    .replaceAll('${{ inputs.workdir }}', '');
-  fs.writeFileSync(step, script);
   const runner = path.join(root, 'run.js');
-  fs.writeFileSync(runner, `require(${JSON.stringify(step)})().catch((e) => { console.error(e); process.exit(1); });`);
+  fs.writeFileSync(runner, `require(${JSON.stringify(stepFile)})().catch((e) => { console.error(e); process.exit(1); });`);
 
   const result = spawnSync(process.execPath, [runner], {
     cwd: root,
     encoding: 'utf-8',
     env: {
       ...process.env,
+      INPUT_REF: REF,
+      INPUT_WORKDIR: '',
       PATH: `${bin}${path.delimiter}${process.env.PATH}`,
       RUNNER_TOOL_CACHE: toolCache,
       GITHUB_PATH: path.join(root, 'github-path'),
