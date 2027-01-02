@@ -205,10 +205,25 @@ runs:
                 // `git clone --branch` rejects a commit SHA, so fetch the ref and check out
                 // FETCH_HEAD. The arguments skip the shell, and `--` stops a ref from being
                 // read as an option.
+                const url = 'https://github.com/windsorcli/cli.git';
                 const git = (...args) => execFileSync('git', args, { stdio: 'inherit' });
+
+                // `git fetch` prefers a tag to a branch of the same name, so look up the
+                // branch first, as `git clone --branch` does.
+                let source = ref;
+                if (!/^[0-9a-f]{40}$/i.test(ref) && !ref.startsWith('refs/')) {
+                  const names = [`refs/heads/${ref}`, `refs/tags/${ref}`];
+                  const listed = execFileSync('git', ['ls-remote', '--', url, ...names], { encoding: 'utf-8' })
+                    .split('\n')
+                    .map((line) => line.split('\t')[1]);
+                  source = names.find((name) => listed.includes(name)) || ref;
+                }
+                // Go reads the version of a tag build from the local tag.
+                const refspec = source.startsWith('refs/tags/') ? `${source}:${source}` : source;
+
                 git('init', '--quiet', tmpDir);
                 process.chdir(tmpDir);
-                git('fetch', '--depth', '1', '--', 'https://github.com/windsorcli/cli.git', ref);
+                git('fetch', '--depth', '1', '--', url, refspec);
                 git('checkout', '--quiet', '--detach', 'FETCH_HEAD');
                 if (!fs.existsSync('go.mod')) {
                   execCommand('go mod init github.com/windsorcli/cli');
