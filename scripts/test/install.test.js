@@ -73,13 +73,14 @@ function runInstall(releaseBody, failingTool) {
   });
   const installed = path.join(toolCache, 'windsor', REF, 'windsor');
   const version = spawnSync(installed, ['version'], { encoding: 'utf-8' });
-  return { status: result.status, output: result.stdout + result.stderr, installed: (version.stdout || '').trim() };
+  return { status: result.status, output: result.stdout + result.stderr, installed: `${version.stdout}${version.stderr}`.trim() };
 }
 
+// The release stubs print to stderr, as the real CLI does.
 const cases = [
-  { name: 'right version', body: `echo "Version: ${REF.slice(1)}"`, log: 'Successfully installed Windsor CLI version' },
-  { name: 'cleanup fails', body: `echo "Version: ${REF.slice(1)}"`, failingTool: 'rm', log: 'Successfully installed Windsor CLI version' },
-  { name: 'wrong version', body: 'echo "Version: 0.0.1"', log: `Version mismatch: expected ${REF}, got 0.0.1` },
+  { name: 'right version', body: `echo "Version: ${REF.slice(1)}" >&2`, log: 'Successfully installed Windsor CLI version' },
+  { name: 'cleanup fails', body: `echo "Version: ${REF.slice(1)}" >&2`, failingTool: 'rm', log: 'Successfully installed Windsor CLI version' },
+  { name: 'wrong version', body: 'echo "Version: 0.0.1" >&2', log: `Version mismatch: expected ${REF}, got 0.0.1` },
   { name: 'version command fails', body: 'exit 1', log: 'The downloaded CLI failed the version check' },
   { name: 'download fails', body: null, log: 'Release download failed' },
 ];
