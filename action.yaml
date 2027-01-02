@@ -3,7 +3,7 @@ description: 'Installs and configures the Windsor CLI for use in GitHub Actions'
 
 inputs:
   ref:
-    description: 'Git reference to build Windsor CLI from source or version tag to download'
+    description: 'windsorcli/cli ref to install. A version tag or `nightly` downloads that release. A branch, another tag, or a full 40-character commit SHA is built from source, which needs Go on the runner.'
     required: false
     default: v0.10.3  # renovate: datasource=github-releases depName=windsorcli/cli
   context:
@@ -42,6 +42,8 @@ runs:
 
     - name: Validate Windsor CLI version requirement
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+      env:
+        INPUT_REF: ${{ inputs.ref }}
       with:
         script: |
           // Minimum required Windsor CLI version
@@ -49,7 +51,7 @@ runs:
           const MINIMUM_VERSION_STRING = `${MINIMUM_VERSION.major}.${MINIMUM_VERSION.minor}.${MINIMUM_VERSION.patch}`;
           
           const cleanInput = (input) => typeof input === 'string' ? input.replace(/\r?\n|\r/g, '') : input;
-          const ref = cleanInput('${{ inputs.ref }}');
+          const ref = cleanInput(process.env.INPUT_REF);
           const isVersionTag = /^v?\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/i.test(ref);
           
           // Only validate if ref is a semver version tag
@@ -85,15 +87,17 @@ runs:
 
     - name: Install Windsor CLI
       uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+      env:
+        INPUT_REF: ${{ inputs.ref }}
       with:
         script: |
-          const { execSync } = require('child_process');
+          const { execSync, execFileSync } = require('child_process');
           const fs = require('fs');
           const path = require('path');
           const os = require('os');
           
           const cleanInput = (input) => typeof input === 'string' ? input.replace(/\r?\n|\r/g, '') : input;
-          const ref = cleanInput('${{ inputs.ref }}');
+          const ref = cleanInput(process.env.INPUT_REF);
           const isVersionTag = /^v?\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/i.test(ref);
           // windsorcli/cli publishes a real GitHub Release tagged `nightly`, rebuilt on
           // every push to main. Download it the same way as a version tag instead of
@@ -193,8 +197,19 @@ runs:
                 const tmpDir = path.join(os.tmpdir(), `windsor-build-${Date.now()}`);
                 
                 fs.mkdirSync(tmpDir, { recursive: true });
-                execCommand(`git clone --depth 1 --branch ${ref} https://github.com/windsorcli/cli.git ${tmpDir}`);
+                // git fetches the default branch for an empty refspec.
+                if (!ref) {
+                  throw new Error('The ref input is empty');
+                }
+
+                // `git clone --branch` rejects a commit SHA, so fetch the ref and check out
+                // FETCH_HEAD. The arguments skip the shell, and `--` stops a ref from being
+                // read as an option.
+                const git = (...args) => execFileSync('git', args, { stdio: 'inherit' });
+                git('init', '--quiet', tmpDir);
                 process.chdir(tmpDir);
+                git('fetch', '--depth', '1', '--', 'https://github.com/windsorcli/cli.git', ref);
+                git('checkout', '--quiet', '--detach', 'FETCH_HEAD');
                 if (!fs.existsSync('go.mod')) {
                   execCommand('go mod init github.com/windsorcli/cli');
                 }

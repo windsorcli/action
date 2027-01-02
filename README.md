@@ -7,10 +7,10 @@ This GitHub Action installs and configures the Windsor CLI for use in GitHub Act
 ## Inputs
 
 ### `ref`
-- **Description**: Git reference to build Windsor CLI from source, or a release tag to download. `nightly` downloads the latest build from `main`.
+- **Description**: The [`windsorcli/cli`](https://github.com/windsorcli/cli) ref to install. A version tag downloads that release, and `nightly` downloads the latest build from `main`. The action builds a branch, another tag, or a full 40-character commit SHA from source, which needs Go on the runner. A short SHA does not work.
 - **Required**: No
 - **Default**: Latest stable release
-- **Example**: `main`, `v1.0.0`, `nightly`, `1234abc`
+- **Example**: `v1.0.0`, `nightly`, `main`, `2f761c8b6314a8062a80f6ea43fcbb9d494aa9f7`
 
 ### `context`
 - **Description**: The context to use for Windsor CLI commands
